@@ -179,6 +179,14 @@ final class SingboxConfigBuilderTests: XCTestCase {
         XCTAssertEqual(transport("httpupgrade", path: "/up", host: "h.example"), [
             "type": .string("httpupgrade"), "path": .string("/up"), "host": .string("h.example"),
         ])
+        XCTAssertEqual(transport("xhttp", path: "/xh", host: "cdn.example.com", parameters: ["mode": "stream-up", "x_padding_bytes": "100-1000", "no_grpc_header": "1"]), [
+            "type": .string("xhttp"), "path": .string("/xh"), "host": .string("cdn.example.com"),
+            "mode": .string("stream-up"), "x_padding_bytes": .string("100-1000"), "no_grpc_header": .bool(true),
+        ])
+        XCTAssertEqual(transport("xhttp", path: "/xh", parameters: ["mode": "auto", "extra": #"{"xPaddingBytes":"100-500","noGRPCHeader":true}"#]), [
+            "type": .string("xhttp"), "path": .string("/xh"),
+            "mode": .string("auto"), "x_padding_bytes": .string("100-500"), "no_grpc_header": .bool(true),
+        ])
     }
 
     /// 以前保存的节点里可能还是 URL-safe / 没补齐的 SS2022 密钥：生成配置时再规范化一次。
@@ -301,11 +309,45 @@ final class SingboxConfigBuilderTests: XCTestCase {
                              password: "----____AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRo", method: "2022-blake3-chacha20-poly1305"),
             try SubscriptionParser.parseLine("vless://00000000-0000-0000-0000-000000000001@r.example:443?security=reality&sni=www.apple.com&fp=chrome&pbk=\(Self.realityKey)&sid=6ba85179e30d4fc2&flow=xtls-rprx-vision&type=tcp#reality"),
         ]
+        let xhttpNodes = [
+            try SubscriptionParser.parseLine("vless://00000000-0000-0000-0000-000000000001@r.example:32222?encryption=none&security=reality&sni=www.apple.com&fp=chrome&pbk=\(Self.realityKey)&sid=0e80f5438847f753&type=xhttp&mode=stream-up&path=%2F63585c14#xhttp-uri"),
+            try XCTUnwrap(SubscriptionParser.parse("""
+            proxies:
+              - name: xhttp-clash
+                type: vless
+                server: 198.51.100.10
+                port: 32222
+                uuid: 00000000-0000-0000-0000-000000000001
+                network: xhttp
+                udp: false
+                tls: true
+                servername: www.apple.com
+                client-fingerprint: chrome
+                reality-opts:
+                  public-key: \(Self.realityKey)
+                  short-id: "0e80f5438847f753"
+                xhttp-opts:
+                  path: /63585c14
+                  mode: stream-up
+                  x-padding-bytes: "100-1000"
+            """).first),
+        ]
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("singbox-check-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         for executable in executables {
-            for node in nodes {
+            let versionProc = Process()
+            versionProc.executableURL = executable
+            versionProc.arguments = ["version"]
+            let versionPipe = Pipe()
+            versionProc.standardOutput = versionPipe
+            versionProc.standardError = versionPipe
+            try versionProc.run()
+            versionProc.waitUntilExit()
+            let versionText = String(data: versionPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            let supportsXHTTP = versionText.contains("-extended-") || versionText.contains("with_xhttp")
+            let nodesToCheck = supportsXHTTP ? (nodes + xhttpNodes) : nodes
+            for node in nodesToCheck {
                 let url = directory.appendingPathComponent("\(node.type.rawValue)-\(node.id.uuidString).json")
                 try SingboxConfigBuilder.makeConfiguration(inboundPort: 20_001, node: node, logLevel: "warn").encoded().write(to: url)
                 let process = Process()

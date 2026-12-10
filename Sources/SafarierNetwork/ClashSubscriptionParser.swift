@@ -86,6 +86,7 @@ enum ClashSubscriptionParser {
         let ipVersion: String?
         let ws: WebSocket?
         let grpc: GRPC?
+        let xhttp: XHTTP?
         let cipher: String?
         let alterID: Int?
         let plugin: String?
@@ -113,6 +114,19 @@ enum ClashSubscriptionParser {
             let serviceName: String?
             enum CodingKeys: String, CodingKey { case serviceName = "grpc-service-name" }
         }
+        struct XHTTP: Decodable {
+            let path: String?
+            let host: String?
+            let mode: String?
+            let xPaddingBytes: String?
+            let noGRPCHeader: Bool?
+            let headers: [String: String]?
+            enum CodingKeys: String, CodingKey {
+                case path, host, mode, headers
+                case xPaddingBytes = "x-padding-bytes"
+                case noGRPCHeader = "no-grpc-header"
+            }
+        }
 
         enum CodingKeys: String, CodingKey {
             case type, name, server, port, ports, password, sni, alpn, obfs
@@ -124,6 +138,7 @@ enum ClashSubscriptionParser {
             case ipVersion = "ip-version"
             case ws = "ws-opts"
             case grpc = "grpc-opts"
+            case xhttp = "xhttp-opts"
             case cipher, plugin
             case alterID = "alterId"
             case pluginOptions = "plugin-opts"
@@ -187,21 +202,37 @@ enum ClashSubscriptionParser {
                 default: throw SubscriptionParseError.invalidClash
                 }
             }
-            let nodeTransport = nodeType == .mieru ? (transport ?? "TCP").uppercased() : network?.lowercased()
-            if nodeType != .mieru, let nodeTransport, !["tcp", "ws", "grpc"].contains(nodeTransport) {
+            let rawTransport = nodeType == .mieru ? (transport ?? "TCP").uppercased() : network?.lowercased()
+            let nodeTransport = rawTransport == "splithttp" ? "xhttp" : rawTransport
+            if nodeType != .mieru, let nodeTransport, !["tcp", "ws", "grpc", "xhttp"].contains(nodeTransport) {
                 throw SubscriptionParseError.invalidClash
             }
             if [.anytls, .hysteria2, .http, .socks, .shadowsocks].contains(nodeType), let nodeTransport, nodeTransport != "tcp" {
                 throw SubscriptionParseError.invalidClash
             }
             if let serviceName = grpc?.serviceName { parameters["serviceName"] = serviceName }
+            if let xhttp {
+                if let mode = xhttp.mode, !mode.isEmpty {
+                    guard ["auto", "packet-up", "stream-up", "stream-one"].contains(mode) else {
+                        throw SubscriptionParseError.invalidClash
+                    }
+                    parameters["mode"] = mode
+                }
+                if let xPaddingBytes = xhttp.xPaddingBytes, !xPaddingBytes.isEmpty {
+                    parameters["x_padding_bytes"] = xPaddingBytes
+                }
+                if let noGRPCHeader = xhttp.noGRPCHeader {
+                    parameters["no_grpc_header"] = noGRPCHeader ? "1" : "0"
+                }
+            }
+            let xhttpHost = xhttp?.host ?? xhttp?.headers?.first(where: { $0.key.lowercased() == "host" })?.value
             let node = SubscriptionNode(name: name, type: nodeType, server: server,
                                         serverPort: firstPort, uuid: uuid, username: username, password: password,
                                         method: cipher.map { nodeType == .shadowsocks ? SubscriptionNode.normalizedShadowsocksMethod($0) : $0 },
                                         tls: [.trojan, .anytls, .hysteria2].contains(nodeType) || type.lowercased() == "https" || tls == true,
                                         serverName: sni ?? servername, transport: nodeTransport,
-                                        transportPath: ws?.path,
-                                        transportHost: ws?.headers?.first(where: { $0.key.lowercased() == "host" })?.value,
+                                        transportPath: ws?.path ?? xhttp?.path,
+                                        transportHost: ws?.headers?.first(where: { $0.key.lowercased() == "host" })?.value ?? xhttpHost,
                                         flow: flow, alterID: alterID, parameters: parameters)
             try node.validate()
             return node

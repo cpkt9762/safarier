@@ -844,7 +844,7 @@
 
 "选择 Clash YAML 文件…" = "Choose Clash YAML File…";
 
-"可填写订阅网址、粘贴节点链接或 Clash YAML，也可选择本地文件。Clash 支持 HTTP / HTTPS、SOCKS5、Shadowsocks / SS2022、VMess、Trojan、AnyTLS、VLESS / Reality、Mieru 和 Hysteria2；只导入节点，不应用文件中的路由或 DNS 设置。" = "Enter a subscription URL, paste node links or Clash YAML, or choose a local file. Clash supports HTTP / HTTPS, SOCKS5, Shadowsocks / SS2022, VMess, Trojan, AnyTLS, VLESS / Reality, Mieru, and Hysteria2. Only nodes are imported; routing and DNS settings from the file are not applied.";
+"可填写订阅网址、粘贴节点链接或 Clash YAML，也可选择本地文件。Clash 支持 HTTP / HTTPS、SOCKS5、Shadowsocks / SS2022、VMess、Trojan、AnyTLS、VLESS / Reality / XHTTP、Mieru 和 Hysteria2；只导入节点，不应用文件中的路由或 DNS 设置。" = "Enter a subscription URL, paste node links or Clash YAML, or choose a local file. Clash supports HTTP / HTTPS, SOCKS5, Shadowsocks / SS2022, VMess, Trojan, AnyTLS, VLESS / Reality / XHTTP, Mieru, and Hysteria2. Only nodes are imported; routing and DNS settings from the file are not applied.";
 
 "跟随时区" = "Follow Time Zone";
 

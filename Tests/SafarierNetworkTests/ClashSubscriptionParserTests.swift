@@ -127,10 +127,64 @@ final class ClashSubscriptionParserTests: XCTestCase {
         for change in [
             ("username: sample-user", "username: ''"), ("transport: TCP", "transport: invalid"),
             ("MULTIPLEXING_LOW", "MULTIPLEXING_BOGUS"), ("tls: true", "tls: false"),
-            ("network: tcp", "network: xhttp"), ("ipv6-prefer", "ipv7"),
+            ("network: tcp", "network: kcp"), ("ipv6-prefer", "ipv7"),
             ("public-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", "public-key: ''"),
             ("password: 'sample:password'", "password: ''")
         ] { assertInvalid(Self.mixedProtocols.replacingOccurrences(of: change.0, with: change.1)) }
+    }
+
+    func testClashXHTTPWithRealityOptions() throws {
+        let text = """
+        proxies:
+          - name: XHTTP-Reality
+            type: vless
+            server: 198.51.100.10
+            port: 32222
+            uuid: 00000000-0000-0000-0000-000000000001
+            network: xhttp
+            udp: false
+            tls: true
+            servername: www.apple.com
+            client-fingerprint: chrome
+            reality-opts:
+              public-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8
+              short-id: "0123456789abcdef"
+            xhttp-opts:
+              path: /secret-xhttp
+              host: cdn.example.com
+              mode: stream-up
+              x-padding-bytes: "100-1000"
+              no-grpc-header: true
+          - name: SplitHTTP-Alias
+            type: vless
+            server: 198.51.100.11
+            port: 443
+            uuid: 00000000-0000-0000-0000-000000000002
+            network: splithttp
+            tls: true
+            xhttp-opts:
+              path: /split
+              mode: auto
+        """
+        let nodes = try SubscriptionParser.parse(text)
+        XCTAssertEqual(nodes.count, 2)
+        XCTAssertEqual(nodes[0].transport, "xhttp")
+        XCTAssertEqual(nodes[1].transport, "xhttp")
+        XCTAssertEqual(SingboxConfigBuilder.makeTransport(nodes[0]), [
+            "type": .string("xhttp"),
+            "path": .string("/secret-xhttp"),
+            "host": .string("cdn.example.com"),
+            "mode": .string("stream-up"),
+            "x_padding_bytes": .string("100-1000"),
+            "no_grpc_header": .bool(true),
+        ])
+        XCTAssertEqual(SingboxConfigBuilder.makeTransport(nodes[1]), [
+            "type": .string("xhttp"),
+            "path": .string("/split"),
+            "mode": .string("auto"),
+            "x_padding_bytes": .string("100-1000"),
+        ])
+        assertInvalid(text.replacingOccurrences(of: "mode: stream-up", with: "mode: bogus-mode"))
     }
 
     func testUnsupportedEntriesDoNotDecodeKnownFields() throws {

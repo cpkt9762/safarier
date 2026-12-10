@@ -320,8 +320,35 @@ public struct SingboxConfigBuilder: Sendable {
             if let path { object["path"] = .string(path) }
             if let host { object["host"] = .string(host) }
             return object
+        case "xhttp", "splithttp":
+            var object: [String: SingboxJSONValue] = ["type": .string("xhttp")]
+            if let path { object["path"] = .string(path) }
+            if let host { object["host"] = .string(host) }
+            if let mode = node.parameters["mode"], !mode.isEmpty {
+                object["mode"] = .string(mode)
+            }
+            var padding: String?
+            if let rawExtra = node.parameters["extra"],
+               let data = rawExtra.data(using: .utf8),
+               let extra = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if let pad = extra["xPaddingBytes"] as? String, !pad.isEmpty {
+                    padding = pad
+                }
+                if let noGRPC = extra["noGRPCHeader"] as? Bool, noGRPC {
+                    object["no_grpc_header"] = .bool(true)
+                }
+            }
+            if let pad = node.parameters["x_padding_bytes"], !pad.isEmpty {
+                padding = pad
+            }
+            // sing-box-extended 要求 xhttp 必须提供非零的 x_padding_bytes（默认 100-1000）。
+            object["x_padding_bytes"] = .string(padding ?? "100-1000")
+            if let noGRPC = node.parameters["no_grpc_header"]?.lowercased(), ["1", "true"].contains(noGRPC) {
+                object["no_grpc_header"] = .bool(true)
+            }
+            return object
         default:
-            // quic 等原样交给 sing-box；不支持的类型（如 xhttp）由 sing-box 启动时报错，不会悄悄退回直连。
+            // quic 等原样交给 sing-box；不支持的类型由 sing-box 启动时报错，不会悄悄退回直连。
             return ["type": .string(raw)]
         }
     }
